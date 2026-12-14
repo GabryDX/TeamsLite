@@ -1,5 +1,6 @@
 package com.heronikostudios.teams
 
+import java.io.ByteArrayInputStream
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
@@ -9,15 +10,23 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.net.http.SslError
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -170,7 +179,46 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
 
         installDocumentStartShims()
 
+        if (BuildConfig.DEBUG) {
+            ServiceWorkerController.getInstance().setServiceWorkerClient(
+                object : ServiceWorkerClient() {
+                    override fun shouldInterceptRequest(
+                        request: WebResourceRequest
+                    ): WebResourceResponse? {
+                        logWeb("SW intercept main=${request.isForMainFrame} ${request.method} ${request.url}")
+                        return null
+                    }
+                }
+            )
+        }
+
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                val path = request.url.path?.lowercase()
+                if (path != null && path.endsWith("/serviceworker.js") &&
+                    isTeamsHost(request.url.toString())
+                ) {
+                    // Teams v2's Service Worker responds to /v2/ navigation
+                    // requests with a redirected Response, which Chromium
+                    // rejects with net::ERR_FAILED (redirect mode != "follow").
+                    // Returning 404 prevents SW registration/updates while
+                    // keeping the web app working normally.
+                    logWeb("block SW script ${request.url}")
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        404,
+                        "Not Found",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView, request: WebResourceRequest
             ): Boolean {
@@ -179,6 +227,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 // Keep ALL normal web navigation (incl. auth redirects and
                 // links) inside the WebView so nothing kicks out to Chrome.
                 if (scheme == "http" || scheme == "https" || scheme == null) {
+                    logWeb("nav allow main=${request.isForMainFrame} redirect=${request.isRedirect} $url")
                     return false
                 }
                 // Never kick out to the native Teams app: swallow its deep-link
@@ -188,17 +237,24 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                     url.startsWith("intent:") || url.contains("teams.microsoft.com/l/") &&
                     scheme != "https"
                 ) {
+                    logWeb("nav swallow $url")
                     return true
                 }
                 // Only hand off real non-web schemes (tel:, mailto:, sip:,
                 // callto:, etc.) to the system.
+                logWeb("nav external $url")
                 return runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     true
                 }.getOrDefault(true)
             }
 
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                logWeb("onPageStarted $url")
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                logWeb("onPageFinished teamsHost=${isTeamsHost(url)} $url")
                 if (!isTeamsHost(url)) return
                 injectScript()
                 // If we were launched from a message notification, jump to that
@@ -216,6 +272,47 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                     }, 800)
                 }
             }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                logWeb(
+                    "onReceivedError main=${request.isForMainFrame} " +
+                        "redirect=${request.isRedirect} code=${error.errorCode} " +
+                        "desc=${error.description} url=${request.url}"
+                )
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: WebResourceResponse
+            ) {
+                logWeb(
+                    "onReceivedHttpError main=${request.isForMainFrame} " +
+                        "status=${errorResponse.statusCode} " +
+                        "reason=${errorResponse.reasonPhrase} url=${request.url}"
+                )
+            }
+
+            override fun onReceivedSslError(
+                view: WebView,
+                handler: SslErrorHandler,
+                error: SslError
+            ) {
+                logWeb("onReceivedSslError primary=${error.primaryError} url=${error.url}")
+                handler.cancel()
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail
+            ): Boolean {
+                logWeb("onRenderProcessGone didCrash=${detail.didCrash()} prio=${detail.rendererPriorityAtExit()}")
+                return super.onRenderProcessGone(view, detail)
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -232,6 +329,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 resultMsg: android.os.Message
             ): Boolean {
                 val href = view.hitTestResult.extra
+                logWeb("onCreateWindow isDialog=$isDialog gesture=$isUserGesture href=$href")
                 if (!href.isNullOrBlank()) {
                     view.loadUrl(href)
                 }
@@ -318,6 +416,16 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         val shim = """
             (function(){
               try{
+                // Unregister any previously installed Teams Service Worker
+                // (its /v2/ FetchEvent handler can fail navigation with
+                // net::ERR_FAILED when returning a redirected response).
+                try{
+                  if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+                    navigator.serviceWorker.getRegistrations().then(function(rs){
+                      for(var j=0;j<rs.length;j++){ rs[j].unregister(); }
+                    });
+                  }
+                }catch(e){}
                 // Teams caches a device-health result in localStorage. If the
                 // camera/mic ever failed once (e.g. the earlier permission bug),
                 // Teams keeps the stale "didn't work" state and disables the
@@ -474,6 +582,10 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
 
     private fun jsStr(s: String): String =
         "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    private fun logWeb(msg: String) {
+        if (BuildConfig.DEBUG) Log.d("TeamsWeb", msg)
+    }
 
     // --- CallController.WebDriver ---
     override fun runJs(js: String) {
