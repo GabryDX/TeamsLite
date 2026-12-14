@@ -27,6 +27,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.http.SslError
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,7 +42,7 @@ import com.heronikostudios.teams.databinding.ActivityMainBinding
 class MainActivity : AppCompatActivity(), CallController.WebDriver {
 
     private lateinit var binding: ActivityMainBinding
-    private val webView get() = binding.webView
+    private lateinit var webView: KeepAliveWebView
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermission: PermissionRequest? = null
@@ -94,6 +95,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        webView = binding.webView
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, windowInsets ->
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
@@ -310,7 +312,22 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 detail: RenderProcessGoneDetail
             ): Boolean {
                 logWeb("onRenderProcessGone didCrash=${detail.didCrash()} prio=${detail.rendererPriorityAtExit()}")
-                return super.onRenderProcessGone(view, detail)
+                val resumeUrl = view.url?.takeIf { it.startsWith("http") } ?: Constants.TEAMS_URL
+                val index = binding.root.indexOfChild(view).coerceAtLeast(0)
+                binding.root.removeView(view)
+                runCatching { view.destroy() }
+                val fresh = KeepAliveWebView(this@MainActivity).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+                binding.root.addView(fresh, index)
+                webView = fresh
+                configureWebView()
+                webView.resumeTimers()
+                webView.loadUrl(resumeUrl)
+                return true
             }
         }
 
