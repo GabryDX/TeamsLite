@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 val href = view.hitTestResult.extra
                 logWeb("onCreateWindow isDialog=$isDialog gesture=$isUserGesture href=$href")
                 if (!href.isNullOrBlank()) {
-                    openInBrowser(href)
+                    handlePopupUrl(href)
                     return false
                 }
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
@@ -343,7 +343,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                         ): Boolean {
                             val targetUrl = request.url.toString()
                             logWeb("popup nav $targetUrl")
-                            openInBrowser(targetUrl)
+                            handlePopupUrl(targetUrl)
                             popupView.post { popupView.destroy() }
                             return true
                         }
@@ -595,6 +595,14 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 "window.__teamsWrapperOpenChat && window.__teamsWrapperOpenChat(" +
                     "${jsStr(chatId ?: "")}, ${jsStr(title ?: "")})"
             )
+        }
+    }
+
+    private fun handlePopupUrl(url: String) {
+        if (isTeamsHost(url)) {
+            webView.loadUrl(url)
+        } else {
+            openInBrowser(url)
         }
     }
 
