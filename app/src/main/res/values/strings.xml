@@ -13,4 +13,7 @@
     <string name="channel_calls_desc">Incoming Teams calls</string>
     <string name="service_notification_title">Teams is running in the background</string>
     <string name="service_notification_text">Listening for incoming messages and calls</string>
+    <string name="error_page_title">Unable to load Teams</string>
+    <string name="error_page_message">Check your internet or VPN connection and try again.</string>
+    <string name="action_retry">Retry</string>
 </resources>

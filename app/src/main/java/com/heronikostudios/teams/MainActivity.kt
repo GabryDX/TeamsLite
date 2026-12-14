@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -48,6 +49,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
     private var pendingWebPermission: PermissionRequest? = null
     private var pendingChatId: String? = null
     private var pendingChatTitle: String? = null
+    private var failedUrl: String? = null
     private val cachedInjectJs: String? by lazy {
         runCatching {
             assets.open("inject.js").bufferedReader().use { it.readText() }
@@ -96,6 +98,10 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         webView = binding.webView
+        binding.retryButton.setOnClickListener {
+            binding.errorOverlay.visibility = View.GONE
+            webView.loadUrl(failedUrl ?: Constants.TEAMS_URL)
+        }
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, windowInsets ->
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
@@ -252,6 +258,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 logWeb("onPageStarted $url")
+                binding.errorOverlay.visibility = View.GONE
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -284,6 +291,10 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                         "redirect=${request.isRedirect} code=${error.errorCode} " +
                         "desc=${error.description} url=${request.url}"
                 )
+                if (request.isForMainFrame) {
+                    failedUrl = request.url.toString()
+                    binding.errorOverlay.visibility = View.VISIBLE
+                }
             }
 
             override fun onReceivedHttpError(
