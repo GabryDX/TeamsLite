@@ -320,8 +320,9 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 runOnUiThread { handleWebPermission(request) }
             }
 
-            // Teams opens some actions via window.open()/target=_blank. Load
-            // them in the same WebView instead of spawning an external browser.
+            // Teams opens external links (e.g. "Learn more", chat links) via
+            // window.open() / target=_blank. Open http/https URLs in the
+            // default mobile browser instead of loading them in-app.
             override fun onCreateWindow(
                 view: WebView,
                 isDialog: Boolean,
@@ -331,9 +332,27 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 val href = view.hitTestResult.extra
                 logWeb("onCreateWindow isDialog=$isDialog gesture=$isUserGesture href=$href")
                 if (!href.isNullOrBlank()) {
-                    view.loadUrl(href)
+                    openInBrowser(href)
+                    return false
                 }
-                return false
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                val tempWebView = WebView(this@MainActivity).apply {
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            popupView: WebView,
+                            request: WebResourceRequest
+                        ): Boolean {
+                            val targetUrl = request.url.toString()
+                            logWeb("popup nav $targetUrl")
+                            openInBrowser(targetUrl)
+                            popupView.post { popupView.destroy() }
+                            return true
+                        }
+                    }
+                }
+                transport.webView = tempWebView
+                resultMsg.sendToTarget()
+                return true
             }
 
             override fun onShowFileChooser(
@@ -577,6 +596,14 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 "window.__teamsWrapperOpenChat && window.__teamsWrapperOpenChat(" +
                     "${jsStr(chatId ?: "")}, ${jsStr(title ?: "")})"
             )
+        }
+    }
+
+    private fun openInBrowser(url: String) {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
         }
     }
 

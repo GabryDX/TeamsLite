@@ -1,7 +1,7 @@
 package com.heronikostudios.teams
 
 object Constants {
-    const val TEAMS_URL = "https://teams.microsoft.com/"
+    const val TEAMS_URL = "https://teams.cloud.microsoft/"
 
     // Desktop Edge UA so Microsoft serves the full web app instead of "use the app" page.
     const val DESKTOP_UA =
