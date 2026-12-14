@@ -7,9 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -17,9 +19,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.heronikostudios.teams.databinding.ActivityMainBinding
@@ -33,6 +38,11 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
     private var pendingWebPermission: PermissionRequest? = null
     private var pendingChatId: String? = null
     private var pendingChatTitle: String? = null
+    private val cachedInjectJs: String? by lazy {
+        runCatching {
+            assets.open("inject.js").bufferedReader().use { it.readText() }
+        }.getOrNull()
+    }
 
     private val webPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -75,6 +85,15 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            v.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         requestStartupPermissions()
@@ -95,6 +114,20 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         pendingChatTitle = intent?.getStringExtra(Constants.EXTRA_CHAT_TITLE)
 
         CallController.bind(this)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // First let Teams handle back: if we're inside a conversation, click its
+                // "Return to list" control so the Android back gesture/button goes back
+                // to the main list. Teams keeps no URL history, so goBack() alone won't.
+                webView.evaluateJavascript(
+                    "(window.__teamsWrapperBack && window.__teamsWrapperBack()) ? 'true' : 'false'"
+                ) { result ->
+                    if (result != "\"true\"" && result != "true") {
+                        if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+                    }
+                }
+            }
+        })
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -116,6 +149,12 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = Constants.DESKTOP_UA
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            @Suppress("DEPRECATION")
+            setGeolocationEnabled(false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+            }
         }
 
         webView.addJavascriptInterface(WebAppInterface(applicationContext), Constants.JS_BRIDGE)
@@ -160,6 +199,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (!isTeamsHost(url)) return
                 injectScript()
                 // If we were launched from a message notification, jump to that
                 // chat once the page (and inject.js) are ready.
@@ -215,14 +255,17 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
             }
         }
 
-        webView.setDownloadListener { url, _, _, mime, _ ->
+        webView.setDownloadListener { url, _, contentDisposition, mime, _ ->
+            val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return@setDownloadListener
+            if (!uri.scheme.equals("https", ignoreCase = true)) return@setDownloadListener
             runCatching {
-                val req = DownloadManager.Request(Uri.parse(url)).apply {
+                val filename = URLUtil.guessFileName(url, contentDisposition, mime)
+                val req = DownloadManager.Request(uri).apply {
                     setMimeType(mime)
                     setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                     )
-                    allowScanningByMediaScanner()
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
                 }
                 getSystemService(DownloadManager::class.java).enqueue(req)
                 Toast.makeText(this, getString(R.string.download_started), Toast.LENGTH_SHORT).show()
@@ -365,15 +408,21 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
             })();
         """.trimIndent()
         runCatching {
-            WebViewCompat.addDocumentStartJavaScript(webView, shim, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(webView, shim, TEAMS_ORIGIN_RULES)
         }
     }
 
     private fun injectScript() {
-        val js = runCatching {
-            assets.open("inject.js").bufferedReader().use { it.readText() }
-        }.getOrNull() ?: return
+        val js = cachedInjectJs ?: return
         webView.evaluateJavascript(js, null)
+    }
+
+    private fun isTeamsHost(url: String?): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return false
+        return host == "teams.microsoft.com" ||
+            host.endsWith(".teams.microsoft.com") ||
+            host == "teams.live.com" ||
+            host == "teams.cloud.microsoft"
     }
 
     private fun requestStartupPermissions() {
@@ -444,21 +493,17 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         webView.saveState(outState)
     }
 
-    override fun onBackPressed() {
-        // First let Teams handle back: if we're inside a conversation, click its
-        // "Return to list" control so the Android back gesture/button goes back
-        // to the main list. Teams keeps no URL history, so goBack() alone won't.
-        webView.evaluateJavascript(
-            "(window.__teamsWrapperBack && window.__teamsWrapperBack()) ? 'true' : 'false'"
-        ) { result ->
-            if (result != "\"true\"" && result != "true") {
-                if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
-            }
-        }
-    }
-
     override fun onDestroy() {
         CallController.unbind(this)
         super.onDestroy()
+    }
+
+    companion object {
+        private val TEAMS_ORIGIN_RULES = setOf(
+            "https://teams.microsoft.com",
+            "https://*.teams.microsoft.com",
+            "https://teams.live.com",
+            "https://teams.cloud.microsoft"
+        )
     }
 }

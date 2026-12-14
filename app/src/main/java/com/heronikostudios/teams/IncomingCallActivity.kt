@@ -3,6 +3,8 @@ package com.heronikostudios.teams
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.heronikostudios.teams.databinding.ActivityCallBinding
 
 /** Full-screen incoming-call UI shown over the lock screen. */
@@ -15,6 +17,14 @@ class IncomingCallActivity : AppCompatActivity() {
         showOverLockscreen()
         binding = ActivityCallBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         val caller = intent.getStringExtra(Constants.EXTRA_CALLER)
             ?: getString(R.string.unknown_caller)

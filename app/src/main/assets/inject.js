@@ -38,6 +38,7 @@
   // Helper: forward a message to native, de-duplicated.
   // ---------------------------------------------------------------------------
   var recentMsgs = {}; // text -> timestamp
+  var recentCount = 0;
   function pushMessage(title, body, chatId) {
     title = (title || "Teams").trim();
     body = (body || "").trim();
@@ -46,6 +47,12 @@
     // Drop duplicates seen in the last 8s (observer fires repeatedly).
     if (recentMsgs[key] && now - recentMsgs[key] < 8000) return;
     recentMsgs[key] = now;
+    if (++recentCount > 50) {
+      recentCount = 0;
+      for (var k in recentMsgs) {
+        if (now - recentMsgs[k] >= 8000) delete recentMsgs[k];
+      }
+    }
     try { B.onMessage(title, body, String(now), chatId || ""); } catch (e) { log("onMessage err " + e); }
   }
 
@@ -331,7 +338,16 @@
     }
   }
 
-  var obs = new MutationObserver(function () { scan(); });
+  var scanTimer = null;
+  function scheduleScan() {
+    if (scanTimer !== null) return;
+    scanTimer = setTimeout(function () {
+      scanTimer = null;
+      scan();
+    }, 150);
+  }
+
+  var obs = new MutationObserver(scheduleScan);
   obs.observe(document.documentElement, { childList: true, subtree: true });
   // Safety net poll in case mutations are missed.
   setInterval(scan, 1500);

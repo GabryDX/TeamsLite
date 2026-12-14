@@ -32,6 +32,12 @@ TeamsLite only requests permissions required for messaging, calls, and backgroun
 
 No third-party analytics, crash reporters, or ad SDKs are included.
 
+## Security, Privacy & Transparency
+
+- **[Security Policy](docs/SECURITY_POLICY.md):** Vulnerability reporting, supported versions, and WebView hardening details.
+- **[Privacy Policy](docs/PRIVACY_POLICY.md):** Data handling overview and permission breakdown.
+- **[FOSS Compliance Audit](docs/FOSS_AUDIT.md):** Audit of all dependencies, native components, and bundled assets.
+
 ## Known Limitations
 
 - **WebView Platform Ceiling:** In-meeting screen sharing, background blur, and multi-party video layouts may be limited or unavailable inside Android WebView.

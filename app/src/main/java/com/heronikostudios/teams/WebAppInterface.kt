@@ -12,26 +12,32 @@ class WebAppInterface(private val context: Context) {
 
     @JavascriptInterface
     fun onMessage(title: String?, body: String?, tag: String?, chatId: String?) {
+        val safeTitle = (title ?: "Teams").take(120)
+        val safeBody = (body ?: "").take(500)
+        val safeTag = (tag ?: System.currentTimeMillis().toString()).take(64)
+        val safeChatId = (chatId ?: "").take(256)
         NotificationHelper.showMessage(
             context,
-            title ?: "Teams",
-            body ?: "",
-            tag ?: System.currentTimeMillis().toString(),
-            chatId ?: ""
+            safeTitle,
+            safeBody,
+            safeTag,
+            safeChatId
         )
     }
 
     @JavascriptInterface
     fun onIncomingCall(caller: String?, callId: String?) {
+        val safeCaller = (caller ?: context.getString(R.string.unknown_caller)).take(120)
+        val safeCallId = (callId ?: "").take(64)
         NotificationHelper.showIncomingCall(
             context,
-            caller ?: context.getString(R.string.unknown_caller),
-            callId ?: ""
+            safeCaller,
+            safeCallId
         )
     }
 
     @JavascriptInterface
-    fun onCallEnded(callId: String?) {
+    fun onCallEnded(@Suppress("UNUSED_PARAMETER") callId: String?) {
         NotificationHelper.cancelCall(context)
     }
 
@@ -61,6 +67,8 @@ class WebAppInterface(private val context: Context) {
     /** Simple log passthrough for debugging the injected script. */
     @JavascriptInterface
     fun log(msg: String?) {
-        android.util.Log.d("TeamsInject", msg ?: "")
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("TeamsInject", (msg ?: "").take(500))
+        }
     }
 }
