@@ -149,7 +149,6 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             useWideViewPort = true
             loadWithOverviewMode = true

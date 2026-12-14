@@ -6,7 +6,7 @@ object Constants {
     // Desktop Edge UA so Microsoft serves the full web app instead of "use the app" page.
     const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-        "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.0.0"
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
 
     // Notification channels
     const val CHANNEL_SERVICE = "teams_service"
