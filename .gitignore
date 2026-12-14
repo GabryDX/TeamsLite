@@ -1,0 +1,19 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+app/build/
+
+# Signing key - keep private, never commit
+app/release.keystore
+*.keystore
+*.jks
+
+# Local agent guidelines
+AGENTS.md
