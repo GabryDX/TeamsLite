@@ -86,7 +86,7 @@ androidComponents {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
