@@ -4,10 +4,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="2.4" android:scaleY="2.4"
-        android:translateX="32" android:translateY="30">
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M12,2C6.48,2 2,6.03 2,11c0,2.38 1.02,4.55 2.7,6.17L4,22l4.9,-2.5C9.88,19.82 10.92,20 12,20c5.52,0 10,-4.03 10,-9S17.52,2 12,2z" />
-    </group>
+
+    <!-- Secondary back chat bubble for depth (bounds: x 48..80, y 28..56) -->
+    <path
+        android:fillColor="#929AF5"
+        android:pathData="M55,28 H73 A7,7 0 0,1 80,35 V49 A7,7 0 0,1 73,56 H55 A7,7 0 0,1 48,49 V35 A7,7 0 0,1 55,28 Z" />
+
+    <!-- Primary white speech bubble (bounds: x 28..74, y 34..80) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,34 H65 A9,9 0 0,1 74,43 V63 A9,9 0 0,1 65,72 H42 L31.5,79.5 C30.5,80.2 29.2,79.3 29.5,78.1 L31.5,71.2 A9,9 0 0,1 28,63 V43 A9,9 0 0,1 37,34 Z" />
+
+    <!-- Crisp geometric 'T' monogram centered in the bubble -->
+    <path
+        android:fillColor="#4B53BC"
+        android:pathData="M40,44 H62 V49.5 H53.75 V64 H48.25 V49.5 H40 Z" />
 </vector>
