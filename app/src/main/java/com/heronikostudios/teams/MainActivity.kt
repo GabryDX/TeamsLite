@@ -36,6 +36,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.heronikostudios.teams.databinding.ActivityMainBinding
@@ -171,6 +173,38 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
             }
+        }
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            val metadata = UserAgentMetadata.Builder()
+                .setBrandVersionList(
+                    listOf(
+                        UserAgentMetadata.BrandVersion.Builder()
+                            .setBrand("Chromium")
+                            .setMajorVersion("140")
+                            .setFullVersion("140.0.0.0")
+                            .build(),
+                        UserAgentMetadata.BrandVersion.Builder()
+                            .setBrand("Microsoft Edge")
+                            .setMajorVersion("140")
+                            .setFullVersion("140.0.0.0")
+                            .build(),
+                        UserAgentMetadata.BrandVersion.Builder()
+                            .setBrand("Not=A?Brand")
+                            .setMajorVersion("24")
+                            .setFullVersion("24.0.0.0")
+                            .build()
+                    )
+                )
+                .setPlatform("Windows")
+                .setPlatformVersion("15.0.0")
+                .setArchitecture("x86")
+                .setBitness(64)
+                .setMobile(false)
+                .setModel("")
+                .setWow64(false)
+                .build()
+            WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata)
         }
 
         webView.addJavascriptInterface(WebAppInterface(applicationContext), Constants.JS_BRIDGE)
@@ -462,6 +496,45 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         val shim = """
             (function(){
               try{
+                // Align navigator.platform / navigator.userAgentData with
+                // DESKTOP_UA so Teams never treats the WebView as an
+                // unsupported Android WebView via Client Hints.
+                try{
+                  Object.defineProperty(navigator, 'platform', {
+                    get: function(){ return 'Win32'; },
+                    configurable: true
+                  });
+                  if(!navigator.userAgentData || navigator.userAgentData.mobile !== false){
+                    var brands = [
+                      {brand:'Chromium', version:'140'},
+                      {brand:'Microsoft Edge', version:'140'},
+                      {brand:'Not=A?Brand', version:'24'}
+                    ];
+                    var uad = {
+                      brands: brands,
+                      mobile: false,
+                      platform: 'Windows',
+                      getHighEntropyValues: function(hints){
+                        return Promise.resolve({
+                          brands: brands,
+                          mobile: false,
+                          platform: 'Windows',
+                          platformVersion: '15.0.0',
+                          architecture: 'x86',
+                          bitness: '64',
+                          model: '',
+                          uaFullVersion: '140.0.0.0',
+                          fullVersionList: brands.map(function(b){ return {brand:b.brand, version:b.version+'.0.0.0'}; })
+                        });
+                      },
+                      toJSON: function(){ return {brands:brands, mobile:false, platform:'Windows'}; }
+                    };
+                    Object.defineProperty(navigator, 'userAgentData', {
+                      get: function(){ return uad; },
+                      configurable: true
+                    });
+                  }
+                }catch(e){}
                 // Unregister any previously installed Teams Service Worker
                 // (its /v2/ FetchEvent handler can fail navigation with
                 // net::ERR_FAILED when returning a redirected response).
