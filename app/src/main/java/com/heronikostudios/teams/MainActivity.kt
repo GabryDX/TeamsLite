@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
     private var pendingChatId: String? = null
     private var pendingChatTitle: String? = null
     private var failedUrl: String? = null
+    private var retriedUnsupported = false
     private val cachedInjectJs: String? by lazy {
         runCatching {
             assets.open("inject.js").bufferedReader().use { it.readText() }
@@ -123,7 +124,7 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         webView.resumeTimers()
 
         if (savedInstanceState == null) {
-            webView.loadUrl(Constants.TEAMS_URL)
+            webView.loadUrl(Constants.TEAMS_URL, mapOf("Cache-Control" to "no-cache"))
         } else {
             webView.restoreState(savedInstanceState)
         }
@@ -299,6 +300,22 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
                 logWeb("onPageFinished teamsHost=${isTeamsHost(url)} $url")
                 if (!isTeamsHost(url)) return
                 injectScript()
+                // If WebView served a cached "unsupported browser" shell,
+                // clear the HTTP cache once and reload fresh from the server.
+                webView.evaluateJavascript(
+                    "document.getElementById('unsup-title') !== null"
+                ) { result ->
+                    if (result == "true") {
+                        if (!retriedUnsupported) {
+                            retriedUnsupported = true
+                            logWeb("detected unsupported page; clearing cache and reloading")
+                            webView.clearCache(true)
+                            webView.loadUrl(Constants.TEAMS_URL, mapOf("Cache-Control" to "no-cache"))
+                        }
+                    } else {
+                        retriedUnsupported = false
+                    }
+                }
                 // If we were launched from a message notification, jump to that
                 // chat once the page (and inject.js) are ready.
                 if (pendingChatId != null || pendingChatTitle != null) {
@@ -493,9 +510,18 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
      */
     private fun installDocumentStartShims() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val debugJs = if (BuildConfig.DEBUG) """
+                  window.addEventListener('error', function(ev){
+                    try{ window.AndroidTeams && window.AndroidTeams.log('JS error: '+ev.message+' @ '+ev.filename+':'+ev.lineno); }catch(e){}
+                  });
+                  window.addEventListener('unhandledrejection', function(ev){
+                    try{ window.AndroidTeams && window.AndroidTeams.log('JS rejection: '+ev.reason); }catch(e){}
+                  });
+        """.trimIndent() else ""
         val shim = """
             (function(){
               try{
+                $debugJs
                 // Align navigator.platform / navigator.userAgentData with
                 // DESKTOP_UA so Teams never treats the WebView as an
                 // unsupported Android WebView via Client Hints.
