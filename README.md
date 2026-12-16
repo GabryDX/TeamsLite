@@ -7,7 +7,7 @@
 
 # TeamsLite
 
-**TeamsLite** is a lightweight, native Android WebView wrapper for the **Microsoft Teams web app** (`https://teams.microsoft.com/`), built for reliable day-to-day work use. It keeps all messaging and calling powered by Teams Web while adding native Android notifications, full-screen incoming call handling, background keep-alive, and communication audio routing.
+**TeamsLite** is a lightweight, native Android WebView wrapper for the **Microsoft Teams web app** (`https://teams.cloud.microsoft/`), built for reliable day-to-day work use. It keeps all messaging and calling powered by Teams Web while adding native Android notifications, full-screen incoming call handling, background keep-alive, and communication audio routing.
 
 ## Key Features
 
@@ -19,13 +19,13 @@
 - **🪟 Cleaner Mobile WebView UI:** Hides redundant in-page Teams toast banners, prevents the desktop draggable header from blocking call-toolbar controls, and removes WebView tap-highlight flashes.
 - **🔋 Background Keep-Alive:** Combines a persistent foreground service (`TeamsService`) with `PARTIAL_WAKE_LOCK`, boot auto-start (`BootReceiver`), `KeepAliveWebView` (preventing Chromium timer throttling and renderer freezing), and `RENDERER_PRIORITY_IMPORTANT`.
 - **🔐 WebRTC & Permission Shims:** Bridges real OS `RECORD_AUDIO` and `CAMERA` permissions into `navigator.permissions.query()`, backfills `enumerateDevices`, and automatically retries `getUserMedia` on `OverconstrainedError`.
-- **🔒 In-App Navigation Containment:** Keeps all `http`/`https` navigation inside the WebView and blocks `msteams://`, `msauth://`, and `intent:` deep links from kicking you out to Chrome or other apps.
+- **🔒 In-App Navigation Containment:** Keeps all `http`/`https` navigation and Teams-host popups inside the WebView, opens external `window.open()` / `target="_blank"` links in the default mobile browser, and blocks `msteams://`, `msauth://`, and `intent:` deep links from kicking you out to other apps.
 
 ## Permissions & Privacy
 
 TeamsLite only requests permissions required for messaging, calls, and background reliability:
 
-- **Internet & Network State:** Loads `https://teams.microsoft.com/` over HTTPS (`usesCleartextTraffic="false"`).
+- **Internet & Network State:** Loads `https://teams.cloud.microsoft/` over HTTPS (`usesCleartextTraffic="false"`).
 - **Microphone & Camera:** Required for voice and video calls via WebRTC.
 - **Notifications & Full-Screen Intent:** Displays native message notifications and lock-screen incoming call alerts.
 - **Foreground Service, Wake Lock, Boot Completed & Battery Optimization Exemption:** Keeps the Teams WebSocket session alive in the background on a best-effort basis.

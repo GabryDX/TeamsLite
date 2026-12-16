@@ -15,8 +15,6 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
-import android.webkit.ServiceWorkerClient
-import android.webkit.ServiceWorkerController
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -220,19 +218,6 @@ class MainActivity : AppCompatActivity(), CallController.WebDriver {
         }
 
         installDocumentStartShims()
-
-        if (BuildConfig.DEBUG) {
-            ServiceWorkerController.getInstance().setServiceWorkerClient(
-                object : ServiceWorkerClient() {
-                    override fun shouldInterceptRequest(
-                        request: WebResourceRequest
-                    ): WebResourceResponse? {
-                        logWeb("SW intercept main=${request.isForMainFrame} ${request.method} ${request.url}")
-                        return null
-                    }
-                }
-            )
-        }
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
